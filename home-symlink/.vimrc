@@ -31,7 +31,10 @@ endif
 filetype off                  " required
 filetype plugin indent on
 
-" toggle between paste modes
+" Toggle paste mode to prevent auto-indent/mangle when pasting from clipboard.
+" Ctrl+P toggles in normal mode; F2 keeps working in all modes (including
+" insert) via pastetoggle so insert-mode Ctrl+P completion is preserved.
+nnoremap <C-p> :set invpaste paste?<CR>
 nnoremap <F2> :set invpaste paste?<CR>
 set pastetoggle=<F2>
 set showmode
@@ -106,10 +109,95 @@ hi Visual term=reverse cterm=reverse guibg=Grey
 " allow backspacing over everything in insert mode
 set backspace=indent,eol,start
 
-" Set a color column to signal end of a file
-" set colorcolumn=80
-highlight colorcolumn ctermbg=Black
-highlight colorcolumn guibg=Black
+" Show a vertical guide at column 80 to keep lines within a readable length.
+" Compute ColorColumn from Normal background: 20% lighter on dark themes
+" (fg lighter than bg) or 20% darker on light themes. Falls back to
+" &background when Normal has no explicit hex background (e.g. terminal default).
+set colorcolumn=80
+function! s:SetSubtleColorColumn(...) abort
+    let l:trust_background = a:0 > 0 ? a:1 : 0
+    let l:bg = synIDattr(synIDtrans(hlID('Normal')), 'bg#', 'gui')
+    let l:fg = synIDattr(synIDtrans(hlID('Normal')), 'fg#', 'gui')
+
+    if l:bg =~# '^#\x\{6}$'
+        let l:r = str2nr(l:bg[1:2], 16)
+        let l:g = str2nr(l:bg[3:4], 16)
+        let l:b = str2nr(l:bg[5:6], 16)
+        let l:bg_lum = 0.299 * l:r + 0.587 * l:g + 0.114 * l:b
+
+        if l:fg =~# '^#\x\{6}$'
+            let l:fg_lum = 0.299 * str2nr(l:fg[1:2], 16)
+                        \ + 0.587 * str2nr(l:fg[3:4], 16)
+                        \ + 0.114 * str2nr(l:fg[5:6], 16)
+            let l:dark_theme = l:fg_lum > l:bg_lum
+        else
+            let l:dark_theme = l:bg_lum < 128.0
+        endif
+
+        if l:dark_theme
+            " Dark theme: blend 20% toward white.
+            let l:r = float2nr(round(l:r + (255 - l:r) * 0.2))
+            let l:g = float2nr(round(l:g + (255 - l:g) * 0.2))
+            let l:b = float2nr(round(l:b + (255 - l:b) * 0.2))
+            let l:ctermbg = '237'
+        else
+            " Light theme: blend 20% toward black.
+            let l:r = float2nr(round(l:r * 0.8))
+            let l:g = float2nr(round(l:g * 0.8))
+            let l:b = float2nr(round(l:b * 0.8))
+            let l:ctermbg = '253'
+        endif
+
+        let l:gui = printf('#%02x%02x%02x', l:r, l:g, l:b)
+        execute 'highlight ColorColumn ctermbg=' . l:ctermbg . ' guibg=' . l:gui
+    else
+        " No explicit Normal guibg (terminal default). &background is often
+        " misdetected as light, so require corroborating evidence before using
+        " a light column unless &background was explicitly set (OptionSet).
+        let l:is_dark = &background ==# 'dark'
+        if !l:is_dark && !l:trust_background
+            let l:cfgbg = $COLORFGBG
+            let l:ctermbg_norm = synIDattr(synIDtrans(hlID('Normal')), 'bg')
+            let l:ctermfg_norm = synIDattr(synIDtrans(hlID('Normal')), 'fg')
+            if l:cfgbg =~# ';'
+                let l:parts = split(l:cfgbg, ';')
+                let l:bg_idx = str2nr(l:parts[len(l:parts) - 1])
+                let l:is_dark = l:bg_idx <= 6 || l:bg_idx == 8
+            elseif l:ctermbg_norm !=# '' && l:ctermbg_norm !=# '-1'
+                " ctermbg is set explicitly; trust &background=light.
+                let l:is_dark = 0
+            elseif l:ctermfg_norm =~# '^\d\+$' && str2nr(l:ctermfg_norm) <= 6
+                " Dark cterm foreground suggests a light background.
+                let l:is_dark = 0
+            elseif has('macunix') && trim(system('defaults read -g AppleInterfaceStyle 2>/dev/null')) !=# 'Dark'
+                " macOS is in light appearance mode; trust &background=light.
+                let l:is_dark = 0
+            else
+                let l:is_dark = 1
+            endif
+        endif
+        if l:is_dark
+            highlight ColorColumn ctermbg=237 guibg=#3a3a3a
+        else
+            highlight ColorColumn ctermbg=253 guibg=#dadada
+        endif
+    endif
+endfunction
+
+" Recompute on startup, colorscheme changes, or background toggles.
+" Defer via timer so Normal is fully set after ColorScheme/background changes.
+augroup SubtleColorColumn
+    autocmd!
+    autocmd ColorScheme * call timer_start(0, {-> s:SetSubtleColorColumn()})
+    autocmd VimEnter * call timer_start(0, {-> s:SetSubtleColorColumn()})
+    autocmd OptionSet background call timer_start(0, {-> s:SetSubtleColorColumn(1)})
+augroup END
+call s:SetSubtleColorColumn()
+
+" Markdown: underscores inside words (e.g. snake_case) are matched as
+" markdownError by Vim's syntax (red background, white foreground).
+" Keep a neutral background with muted red text so it is less distracting.
+autocmd FileType markdown,mkd highlight markdownError ctermbg=NONE ctermfg=167 guibg=NONE guifg=#d75f5f
 
 " save by ctrl+s
 noremap <silent> <C-s>          :update<CR>
