@@ -112,4 +112,5 @@
     "everforest.darkContrast": "medium",
     "everforest.italicKeywords": true,
     "everforest.darkWorkbench": "flat",
+    "python.analysis.typeCheckingMode": "standard",
 }
