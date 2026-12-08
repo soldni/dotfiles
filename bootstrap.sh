@@ -98,6 +98,7 @@ if [ -z "${has_fresh}" ]; then
     fi
 fi
 bash "${SCRIPT_DIR}/ide_extensions.sh" restore fresh
+bash "${SCRIPT_DIR}/ide_extensions.sh" restore zed
 
 # setup tsv-utils
 has_tsv_utils=$(which tsv-pretty 2>/dev/null || true)

@@ -7,18 +7,50 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
-  "agent_servers": {
-    "codex-acp": {
-      "type": "registry"
-    }
+  "proxy": "",
+  "mermaid_font_family": "Iosevka",
+  "markdown_preview": {
+    "font_family": "Iosevka"
   },
-
+  "ui_font_weight": 600.0,
+  "disable_ai": false,
+  "outline_panel": {
+    "dock": "left"
+  },
+  "collaboration_panel": {
+    "dock": "left"
+  },
+  "ssh_connections": [
+    {
+      "host": "silver-gazelle-52.coder",
+      "args": [],
+      "projects": [
+        {
+          "paths": [
+            "/home/coder/yolo.worktrees/lucasoldaini__harden_v4"
+          ]
+        }
+      ]
+    }
+  ],
+  "sticky_scroll": {
+    "enabled": true
+  },
+  "window_title_separator": " · ",
+  "window_title_format": "${projectName}${separator}${relativePath}",
+  "agent_servers": {
+    "github-copilot-cli": {
+      "type": "registry"
+    },
+  },
   "git_panel": {
+    "dock": "left",
     "tree_view": true,
   },
   "agent_ui_font_size": 15.0,
   "edit_predictions": {
-    "provider": "zed",
+    "allow_data_collection": "no",
+    "provider": "copilot",
   },
   "relative_line_numbers": "disabled",
   "scrollbar": {
@@ -35,11 +67,15 @@
   },
   "text_rendering_mode": "platform_default",
   "title_bar": {
+    "show_branch_status_icon": true,
     "show_menus": false,
-    "show_branch_icon": true,
   },
   "confirm_quit": true,
   "agent": {
+    "dock": "right",
+    "threads_sidebar": {
+      "position": "right"
+    },
     "inline_assistant_model": {
       "provider": "openai",
       "model": "gpt-5.4",
@@ -50,40 +86,50 @@
       "default": "allow",
       "tools": {},
     },
-    "play_sound_when_agent_done": true,
-    "default_profile": "write",
+    "play_sound_when_agent_done": "when_hidden",
+    "default_profile": "minimal",
     "default_model": {
-      "provider": "openai",
-      "model": "gpt-5.3-codex",
+      "effort": "xhigh",
+      "enable_thinking": true,
+      "provider": "copilot_chat",
+      "model": "claude-fable-5.2",
     },
   },
   "buffer_font_features": {
     "calt": 1,
   },
-  "buffer_font_family": "Iosevka Fixed",
-  "ui_font_family": "Iosevka Comfy",
+  "buffer_font_family": "Iosevka Term",
+  "ui_font_family": "Iosevka Curly",
   "multi_cursor_modifier": "cmd_or_ctrl",
   "minimap": {
     "show": "never",
   },
-  "selection_highlight": true,
+  "selection_highlight": false,
   "auto_indent_on_paste": true,
   "show_whitespaces": "none",
   "show_edit_predictions": true,
   "ensure_final_newline_on_save": true,
-  "wrap_guides": [115],
-  "preferred_line_length": 115,
+  "wrap_guides": [
+    100
+  ],
+  "preferred_line_length": 100,
   "soft_wrap": "bounded",
   "allow_rewrap": "anywhere",
   "debugger": {
     "dock": "right",
   },
   "terminal": {
+    "max_scroll_history_lines": 100000,
+    "line_height": {
+      "custom": 1.1
+    },
+    "font_family": "Iosevka Medium",
     "font_size": 13.0,
     "copy_on_select": true,
     "dock": "right",
   },
   "project_panel": {
+    "dock": "left",
     "auto_reveal_entries": false,
   },
   "tabs": {
@@ -98,9 +144,10 @@
   "icon_theme": {
     "mode": "system",
     "light": "Zed (Default)",
-    "dark": "Zed (Default)",
+    "dark": "Colored Zed Icons Theme Dark",
   },
   "telemetry": {
+    "anthropic_retention": true,
     "diagnostics": false,
     "metrics": false,
   },
@@ -109,13 +156,9 @@
   "unstable.ui_density": "compact",
   "buffer_font_size": 13,
   "buffer_line_height": {
-    "custom": 1.35,
+    "custom": 1.4,
   },
-  "theme": {
-    "mode": "system",
-    "light": "Monokai Pro Light (Filter Sun)",
-    "dark": "Monokai Pro (Filter Spectrum)",
-  },
+  "theme": "Everforest Dark Medium (material)",
   "auto_install_extensions": {
     "html": true,
     "catppuccin": true,
@@ -125,10 +168,20 @@
     "latex": true,
     "nvim-nightfox": true,
     "noctis-port": true,
+    "everforest": true,
   },
   "languages": {
     "Python": {
-      "language_servers": ["basedpyright", "ruff"],
+      "auto_indent_on_paste": true,
+      "show_whitespaces": "none",
+      "show_edit_predictions": true,
+      "ensure_final_newline_on_save": true,
+      "wrap_guides": [
+        100
+      ],
+      "preferred_line_length": 100,
+      "soft_wrap": "bounded",
+      "language_servers": ["basedpyright", "ruff", "pylsp"],
     },
   },
 }

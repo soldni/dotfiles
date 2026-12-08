@@ -72,6 +72,23 @@ for ((i = 0; i < ${#all_files[@]}; i++)) do
             continue
         fi
 
+        if [ "${relative}" = ".config/zed/settings.json" ]; then
+            # Zed settings.json is merged (not symlinked) so per-machine keys can diverge.
+            # Use `ide_extensions.sh backup/restore zed` to sync shared settings.
+            if [ -L "${dst}" ]; then
+                printf "Replacing symlink with local copy (per-machine merge): %s\n\n" "${dst}"
+                rm -f "${dst}"
+                cp -p "${src}" "${dst}"
+            elif [ ! -e "${dst}" ]; then
+                printf "Copying (per-machine merge) '%s':\n  src: %s\n  dst: %s\n\n" "${relative}" "${src}" "${dst}"
+                mkdir -p "$(dirname "${dst}")"
+                cp -p "${src}" "${dst}"
+            else
+                printf "Keeping local '%s' (managed by ide_extensions.sh merge): %s\n\n" "${relative}" "${dst}"
+            fi
+            continue
+        fi
+
         printf "Symlinking '${relative}':\n  src: ${src}\n  dst: ${dst}\n\n"
         rm -rf "${dst}"
         ln -s "${src}" "${dst}"

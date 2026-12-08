@@ -1,0 +1,9 @@
+html
+catppuccin
+toml
+dockerfile
+catppuccin-icons
+latex
+nvim-nightfox
+noctis-port
+everforest

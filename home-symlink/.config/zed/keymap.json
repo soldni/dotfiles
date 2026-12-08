@@ -37,14 +37,14 @@
   {
     "context": "Workspace",
     "bindings": {
-      "ctrl-] 1": "terminal_panel::Toggle",
+      "ctrl-] 2": "terminal_panel::Toggle",
     },
   },
   {
     "context": "Workspace",
     "bindings": {
       "ctrl-/": "agent::ToggleFocus",
-      "ctrl-] 2": "agent::ToggleFocus",
+      "ctrl-] 1": "agent::ToggleFocus",
     },
   },
   {
@@ -62,25 +62,19 @@
   {
     "context": "Workspace",
     "bindings": {
-      "ctrl-[ 3": "outline_panel::ToggleFocus",
+      "ctrl-[ 4": "outline_panel::ToggleFocus",
     },
   },
   {
     "context": "Workspace",
     "bindings": {
-      "ctrl-[ 4": "collab_panel::ToggleFocus",
+      "ctrl-[ 3": "collab_panel::ToggleFocus",
     },
   },
   {
     "context": "Workspace",
     "bindings": {
-      "ctrl-] 3": "notification_panel::ToggleFocus",
-    },
-  },
-  {
-    "context": "Workspace",
-    "bindings": {
-      "ctrl-] 4": "debug_panel::ToggleFocus",
+      "ctrl-] 3": "debug_panel::ToggleFocus",
     },
   },
   {
@@ -107,4 +101,39 @@
       "cmd-r": "workspace::ToggleRightDock",
     },
   },
+  {
+    "unbind": {
+      "cmd-shift-c": "collab_panel::ToggleFocus"
+    }
+  },
+  {
+    "context": "Workspace",
+    "unbind": {
+      "cmd-shift-b": "outline_panel::ToggleFocus"
+    }
+  },
+  {
+    "context": "Workspace",
+    "unbind": {
+      "cmd-shift-e": "project_panel::ToggleFocus"
+    }
+  },
+  {
+    "context": "AgentPanel",
+    "unbind": {
+      "cmd-shift-e": "project_panel::ToggleFocus"
+    }
+  },
+  {
+    "context": "Workspace",
+    "unbind": {
+      "ctrl-shift-g": "git_panel::ToggleFocus"
+    }
+  },
+  {
+    "context": "Workspace",
+    "unbind": {
+      "cmd-shift-d": "debug_panel::ToggleFocus"
+    }
+  }
 ]

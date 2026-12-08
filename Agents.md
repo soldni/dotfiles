@@ -67,7 +67,7 @@ Do not run either script unless the user explicitly asks for machine changes.
 - `macos_no_animations.sh`: optional animation-reduction defaults.
 - `macos_shortcuts.sh`: custom keyboard shortcuts.
 - `bootstrap.sh`: lightweight setup + symlink bootstrap.
-- `ide_extensions.sh`: VS Code/Cursor extensions, settings, and shortcuts backup/restore, plus Fresh config backup/restore.
+- `ide_extensions.sh`: VS Code/Cursor extensions, settings, and shortcuts backup/restore, plus Fresh and Zed config backup/restore.
 - `fresh/`: Fresh config snapshots, copied to/from `~/.config/fresh` (or `$XDG_CONFIG_HOME/fresh`) by `ide_extensions.sh`; keep these outside `home-symlink/`.
 - `cursor/`: Cursor settings/keybindings/extensions snapshot.
 - `sublime-text/`: Sublime `Installed Packages` and `Packages/User`.
@@ -283,6 +283,8 @@ Notes:
   - edit under `home-symlink/Library/Application Support/Code/User/` or `home-symlink/Library/Application Support/Cursor/User/`.
 - Fresh configuration:
   - use `./ide_extensions.sh backup fresh` and `./ide_extensions.sh restore fresh`; restore migrates old symlinks to regular files.
+- Zed configuration:
+  - use `./ide_extensions.sh backup zed` and `./ide_extensions.sh restore zed`; settings.json is merged (not symlinked) so per-machine keys (`ssh_connections`, `agent_servers`, `edit_predictions.provider`, `agent.inline_assistant_model`, `agent.default_model`) are preserved on the destination. Backup also syncs installed extensions into `extensions.txt` and `auto_install_extensions`.
 - App preference changes (Moom, etc.):
   - adjust settings in the running app, then run `./plist_manager.sh backup` to capture the change.
 
