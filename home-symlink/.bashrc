@@ -365,7 +365,8 @@ alias copy='rsync -rva --info=progress2'
 
 if [ -z "${JAVA_HOME}" ]; then
     # set java home if JDK is installed
-    has_java=$(which javac 2>/dev/null)
+    # (command -v, not which: zsh's builtin which prints "javac not found" on stdout)
+    has_java=$(command -v javac 2>/dev/null)
 
     if [[ ! -z $has_java ]]; then
         if [[ "$OSTYPE" == "darwin"* ]]; then
@@ -900,7 +901,7 @@ fi
 
 # if brew is available, use this command to properly set shell env
 has_brew_cli=$(which cli 2>/dev/null)
-if [[ ! -z $has_brew_cli ]]; then
+if [[ ! -z $has_brew_cli ]] && [ -x "/opt/homebrew/bin/brew" ]; then
     eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 
