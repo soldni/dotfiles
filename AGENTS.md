@@ -29,9 +29,10 @@ Run `./bootstrap.sh`:
 Run `./macos_setup.sh` only when explicitly requested:
 
 - Profiles:
-  - `work`: baseline workstation setup.
-  - `personal`: `work` plus personal casks and MAS apps.
+  - `work`: shared workstation setup plus Slack.
+  - `personal`: shared setup plus personal casks and MAS apps, without Slack.
   - `server`: equivalent to `personal`, then runs `macos_no_animations.sh` as a final pass.
+- Optional casks on any profile use `--orbstack`, `--qmk-toolbox`, and `--mactex`. Omitted flags leave existing installations alone.
 - Applies many macOS `defaults` writes and keyboard shortcut remaps.
 - Runs `macos_shortcuts.sh`.
 - Runs privileged commands (`sudo`, `nvram`), restarts system components, and installs Xcode CLT.
@@ -67,7 +68,8 @@ Do not run either script unless the user explicitly asks for machine changes.
 - `macos_no_animations.sh`: optional animation-reduction defaults.
 - `macos_shortcuts.sh`: custom keyboard shortcuts.
 - `bootstrap.sh`: lightweight setup + symlink bootstrap.
-- `ide_extensions.sh`: VS Code/Cursor extensions, settings, and shortcuts backup/restore, plus Fresh and Zed config backup/restore.
+- `ide_extensions.sh`: backup and restore for VS Code, Cursor, Fresh, Zed, and Codex.
+- `codex/config.toml`: portable Codex preferences. Keep this snapshot outside `home-symlink/` so each machine can retain its own settings.
 - `fresh/`: Fresh config snapshots, copied to/from `~/.config/fresh` (or `$XDG_CONFIG_HOME/fresh`) by `ide_extensions.sh`; keep these outside `home-symlink/`.
 - `cursor/`: Cursor settings/keybindings/extensions snapshot.
 - `sublime-text/`: Sublime `Installed Packages` and `Packages/User`.
@@ -199,8 +201,8 @@ These conventions are observed in the existing files and should be followed when
 
 - `macos_setup.sh` is order-sensitive operations code, not a library-style shell script. Preserve phase ordering unless the user explicitly asks to change behavior.
 - Keep profile semantics intact:
-  - `work` is the default baseline.
-  - `personal` extends `work`.
+  - `work` is the default and the only profile that installs Slack.
+  - `personal` extends the shared baseline with personal casks and MAS apps.
   - `server` is `personal` plus a final `macos_no_animations.sh` run.
 - `macos_shortcuts.sh` is designed to be runnable on its own and from `macos_setup.sh`. Keep it standalone.
 - App-specific `defaults write` calls can fail on modern macOS when the preference domain lives inside an app container. Prefer the existing wrapper helpers over raw `defaults write` for those domains.
@@ -218,6 +220,7 @@ Run relevant checks based on changed files:
 ```bash
 # Shell scripts
 bash -n bootstrap.sh home-symlink.sh macos_setup.sh macos_no_animations.sh macos_shortcuts.sh plist_manager.sh
+bash -n ide_extensions.sh
 
 # JSON files (example)
 jq . cursor/settings.json >/dev/null
@@ -283,6 +286,9 @@ Notes:
   - edit under `home-symlink/Library/Application Support/Code/User/` or `home-symlink/Library/Application Support/Cursor/User/`.
 - Fresh configuration:
   - use `./ide_extensions.sh backup fresh` and `./ide_extensions.sh restore fresh`; restore migrates old symlinks to regular files.
+- Codex configuration:
+  - Use `./ide_extensions.sh backup codex` and `./ide_extensions.sh restore codex`. Both directions merge the same allowlisted keys. Keep project trust, credentials, custom permission definitions, and tool paths local.
+  - The snapshot includes Full Access. Test restores with a temporary `CODEX_HOME` and verify that unrelated settings survive.
 - Zed configuration:
   - use `./ide_extensions.sh backup zed` and `./ide_extensions.sh restore zed`; settings.json is merged (not symlinked) so per-machine keys (`ssh_connections`, `agent_servers`, `edit_predictions.provider`, `agent.inline_assistant_model`, `agent.default_model`) are preserved on the destination. Backup also syncs installed extensions into `extensions.txt` and `auto_install_extensions`.
 - App preference changes (Moom, etc.):

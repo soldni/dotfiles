@@ -1,0 +1,35 @@
+model_reasoning_effort = "xhigh"
+service_tier = "default"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+default_permissions = ":danger-full-access"
+
+[agents]
+max_concurrent_threads_per_session = 16
+
+[features]
+memories = true
+
+[memories]
+generate_memories = true
+use_memories = true
+
+[desktop]
+conversationDetailMode = "STEPS_PROSE"
+preventSleepWhileRunning = true
+ambient-suggestions-enabled = false
+show-context-window-usage = true
+enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "ultra", "max"]
+usePointerCursors = false
+
+[desktop.appearanceDarkChromeTheme]
+accent = "#339cff"
+contrast = 60
+ink = "#ffffff"
+opaqueWindows = false
+surface = "#181818"
+
+[desktop.appearanceDarkChromeTheme.semanticColors]
+diffAdded = "#40c977"
+diffRemoved = "#fa423e"
+skill = "#ad7bf9"

@@ -1,28 +1,41 @@
 #!/usr/bin/env bash
 
-profile="${1:-work}"
-profile="$(printf '%s' "${profile}" | tr '[:upper:]' '[:lower:]')"
+usage() {
+    echo "Usage: $0 [work|personal|server] [--orbstack] [--qmk-toolbox] [--mactex]" >&2
+    exit 1
+}
+
+profile="work"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    profile="$(printf '%s' "${1:-work}" | tr '[:upper:]' '[:lower:]')"
+    shift
+fi
 is_personal_like="false"
 run_no_animations="false"
-is_work_like="true"
 
 case "${profile}" in
     personal)
         is_personal_like="true"
-        is_work_like="false"
         ;;
     server)
         is_personal_like="true"
         run_no_animations="true"
-        is_work_like="false"
         ;;
     work)
         ;;
     *)
-        echo "Usage: $0 [personal|work|server]" >&2
-        exit 1
+        usage
         ;;
 esac
+
+# Validate all options before making any changes to the machine.
+optional_casks=()
+for option in "$@"; do
+    case "${option}" in
+        --orbstack|--qmk-toolbox|--mactex) optional_casks+=("${option#--}") ;;
+        *) usage ;;
+    esac
+done
 
 # notifying user which kind of setup is being applied
 echo "Applying ${profile} setup..."
@@ -304,55 +317,42 @@ ensure_xcode_command_line_tools
 
 
 # Bootstrap Homebrew if needed before using the managed formula/cask lists.
-has_brew=`which brew 2>/dev/null`
-if [[ -z $has_brew ]]
-then
+if ! command -v brew >/dev/null 2>&1; then
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
     eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
-
-brew_taps_to_add=(
-    'jlhonora/lsusb'
-    'erictli/tap'   # for notes app
-    # 'homebrew/cask-fonts'     # deprecated
-    # 'homebrew/cask'           # no longer needed
-)
-
-for tap in "${brew_taps_to_add[@]}"; do
-    brew tap $tap
-done
 
 # Upgrade everything Homebrew already knows about. The managed install lists
 # below are then only responsible for adding missing packages/casks.
 brew update && brew upgrade
 
 brew_packages_to_install=(
+    'awscli'
     'bash-completion'
     'bash'
     'blueutil'
+    'cmake'
     'colordiff'
     'coreutils'
     'diff-pdf'
+    'exiftool'
     'findutils'
     'fswatch'
     'gawk'
     'gcc'
     'gh'
-    'glib'
+    'git'
+    'git-lfs'
     'gnu-getopt'
     'gnu-indent'
     'gnu-sed'
-    'gnu-sed'
     'gnu-tar'
-    'gnutls'
     'grep'
     'jq'
     'lsusb'
-    'macvim'
     'mas'
     'mosh'
     'node'
-    'npm'
     'openblas'
     'pigz'
     'pipx'
@@ -360,7 +360,7 @@ brew_packages_to_install=(
     'reattach-to-user-namespace'
     'ripgrep'
     'rsync'
-    'speedtest-cli'
+    's5cmd'
     'tmux'
     'tree'
     'uv'
@@ -370,13 +370,13 @@ brew_packages_to_install=(
     'zstd'
 )
 
-# set default install location for node
-npm config set prefix "${HOME}/.local"
-
-
 # Install missing formulae in one brew invocation to reduce repeated brew
 # startup overhead. Already-installed formulae were handled by `brew upgrade`.
 installed_formulae="$(brew list --formula)"
+# Homebrew lists the default Python as python@3.x and links it under opt/python.
+if [[ -x "${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/python/bin/python3" ]]; then
+    installed_formulae+=$'\npython'
+fi
 brew_packages_missing=()
 for package in "${brew_packages_to_install[@]}"; do
     if ! list_contains "$installed_formulae" "$package" && ! array_contains "$package" ${brew_packages_missing[@]+"${brew_packages_missing[@]}"}; then
@@ -387,6 +387,8 @@ if [[ ${#brew_packages_missing[@]} -gt 0 ]]; then
     brew install "${brew_packages_missing[@]}"
 fi
 
+# Node provides npm, including on a fresh machine.
+npm config set prefix "${HOME}/.local"
 
 # these are apps I do not use anymore
 # we uninstall them first and then do a cleanup
@@ -394,6 +396,7 @@ brew_cask_to_uninstall=(
     'cyberduck'             # sftp client
     'fantastical'           # calendar
     'firefox@beta'          # browser
+    'github'                # GitHub Desktop
     'lingon-x'              # manage startup items
     'monitorcontrol'        # control external monitor settings
     'orion'                 # browser
@@ -402,7 +405,7 @@ brew_cask_to_uninstall=(
     'vanilla'               # hide menubar icons
     'cursor'                # text editor
     'transmit'              # sftp client
-    'zed'                   # text editor
+    'tor-browser'           # browser
     'mimestream'            # email client
     'zoom'                  # video conferencing
     'moom'                  # window manager
@@ -428,42 +431,48 @@ brew cleanup
 brew_cask_to_install=(
     'maccy'                 # clipboard manager
     '1password'             # Password Manager
+    'antigravity-cli'       # Google CLI coding agent
     'appcleaner'            # good for app cleanup
     'claude-code'           # Anthropic CLI coding agent
     'codex'                 # OpenAI CLI coding agent
-    'visual-studio-code'    # text editor
-    'discord'               # chat app
+    'copilot-cli'           # GitHub Copilot CLI
     'ghostty'               # terminal
-    'github'                # git client
     'imageoptim'            # image optimization
     'keepingyouawake'       # prevent sleep
     'mac-mouse-fix'         # additonal mouse settings
-    'macvim'                # vim
+    'macvim-app'            # MacVim.app and the vim/mvim commands
     'sketch'                # vector design
-    'slack'                 # chat app
-    'tailscale'             # vpn
+    'tailscale-app'         # vpn
+    'zed'                   # text editor
 )
+
+macos_version="$(sw_vers -productVersion)"
+if [[ "$(uname -m)" == arm64 && "${macos_version%%.*}" -ge 27 ]]; then
+    brew_cask_to_install+=('stuible/tap/disbar')
+fi
 
 if [[ "${is_personal_like}" == "true" ]]; then
     brew_cask_to_install+=(
         'netnewswire'           # rss reader
         'signal'                # encrypted chat
-        'orbstack'              # replacement for docker
-        'codex-app'             # OpenAI Desktop coding app
-        'claude'                # Anthropic desktop app
         'chatgpt'               # OpenAI desktop app
+        'ungoogled-chromium'    # browser
+        'onecast'               # Xbox remote play
+        'sony-ps-remote-play'   # PlayStation remote play
     )
+else
+    brew_cask_to_install+=('slack')
 fi
 
-if [[ "${is_work_like}" == "true" ]]; then
-    brew_cask_to_install+=(
-        'cameracontroller'      # manage 3rd party webcam settings
-        'obsidian'              # note taking
-    )
+if [[ ${#optional_casks[@]} -gt 0 ]]; then
+    brew_cask_to_install+=("${optional_casks[@]}")
 fi
 
+# The Iosevka collection also supplies Iosevka Term for Zed.
 fonts_to_install=(
-    'font-fira-code'
+    'font-atkinson-hyperlegible'
+    'font-atkinson-hyperlegible-next'
+    'font-atkinson-hyperlegible-mono'
     'font-iosevka'
     'font-iosevka-curly'
     'font-iosevka-curly-slab'
@@ -472,22 +481,6 @@ fonts_to_install=(
     'font-iosevka-term-nerd-font'
     'font-iosevka-slab'
     'font-iosevka-term-slab-nerd-font'
-    'font-aporetic'
-    'font-manrope'
-    'font-mona-sans'
-    'font-monaspace'
-    'font-monaspice-nerd-font'
-    'font-atkinson-hyperlegible'
-    'font-atkinson-hyperlegible-next'
-    'font-atkinson-hyperlegible-mono'
-    'font-fira-code'
-    'font-fira-code-nerd-font'
-    'font-fira-mono'
-    'font-fira-mono-for-powerline'
-    'font-fira-mono-nerd-font'
-    'font-fira-sans'
-    'font-fira-sans-condensed'
-    'font-fira-sans-extra-condensed'
 )
 brew_cask_to_install+=("${fonts_to_install[@]}")
 
@@ -496,9 +489,17 @@ brew_cask_to_install+=("${fonts_to_install[@]}")
 installed_casks="$(brew list --cask)"
 brew_casks_missing=()
 for package in "${brew_cask_to_install[@]}"; do
-    if ! list_contains "$installed_casks" "$package" && ! array_contains "$package" ${brew_casks_missing[@]+"${brew_casks_missing[@]}"}; then
-        brew_casks_missing+=("$package")
-    fi
+    # brew list prints short tokens even for third-party casks.
+    list_contains "$installed_casks" "${package##*/}" && continue
+    array_contains "$package" ${brew_casks_missing[@]+"${brew_casks_missing[@]}"} && continue
+
+    # Keep --force from replacing existing standalone installations.
+    case "$package" in
+        onecast) app_is_installed com.onecast.macos && continue ;;
+        sony-ps-remote-play) app_is_installed com.playstation.RemotePlay && continue ;;
+        qmk-toolbox) app_is_installed fm.qmk.toolbox && continue ;;
+    esac
+    brew_casks_missing+=("$package")
 done
 if [[ ${#brew_casks_missing[@]} -gt 0 ]]; then
     brew install --cask --force "${brew_casks_missing[@]}"

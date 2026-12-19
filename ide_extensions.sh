@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 
-# Back up or restore VS Code, Cursor, Fresh, and Zed configuration.
+# Back up or restore VS Code, Cursor, Fresh, Zed, and Codex configuration.
 
 set -euo pipefail
 
 script_dir="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 usage() {
-    echo "Usage: $0 {backup|restore} [code|cursor|fresh|zed]" >&2
+    echo "Usage: $0 {backup|restore} [code|cursor|fresh|zed|codex]" >&2
     echo "VS Code/Cursor: extensions.txt, settings.json, and keybindings.json." >&2
     echo "Fresh: config.json, tsconfig.json, and optional init.ts." >&2
     echo "Zed: extensions.txt, settings.json, keymap.json, and optional tasks.json." >&2
+    echo "Codex: merge portable config.toml settings, including the sandbox mode." >&2
     exit 1
 }
 
@@ -20,9 +21,10 @@ command="$1"
 [[ "$command" == "backup" || "$command" == "restore" ]] || usage
 
 filter_cli="${2:-}"
-if [[ -n "$filter_cli" && "$filter_cli" != "code" && "$filter_cli" != "cursor" && "$filter_cli" != "fresh" && "$filter_cli" != "zed" ]]; then
-    usage
-fi
+case "${filter_cli}" in
+    ""|code|cursor|fresh|zed|codex) ;;
+    *) usage ;;
+esac
 
 # VS Code and Cursor use platform-specific live config directories.
 case "${OSTYPE}" in
@@ -34,10 +36,147 @@ case "${OSTYPE}" in
         ;;
 esac
 
-target_clis=(code cursor fresh zed)
+target_clis=(code cursor fresh zed codex)
 if [[ -n "${filter_cli}" ]]; then
     target_clis=("${filter_cli}")
 fi
+
+_merge_codex_settings() {
+    local -a runner
+    if command -v python3 &>/dev/null && python3 -c 'import tomlkit' 2>/dev/null; then
+        runner=(python3)
+    elif command -v uv &>/dev/null; then
+        runner=(uv run --no-project --with tomlkit python)
+    else
+        echo "Warning: install uv or Python 3 with tomlkit to sync Codex settings, skipping." >&2
+        return 0
+    fi
+
+    "${runner[@]}" - "$@" <<'PY'
+import os
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+import tomlkit
+
+# Use the same allowlist in both directions. Never copy whole tables or source comments.
+thread_limit = "max_concurrent_threads_per_session"
+portable = {
+    "": (
+        "model model_reasoning_effort plan_mode_reasoning_effort model_reasoning_summary model_verbosity "
+        "service_tier web_search approval_policy approvals_reviewer"
+    ),
+    "agents": f"enabled {thread_limit} max_depth interrupt_message",
+    "features": "memories",
+    "memories": "generate_memories use_memories",
+    "tui": (
+        "animations show_tooltips notifications notification_method notification_condition "
+        "alternate_screen status_line terminal_title theme"
+    ),
+    "desktop": (
+        "conversationDetailMode preventSleepWhileRunning ambient-suggestions-enabled "
+        "show-context-window-usage enabled-reasoning-efforts usePointerCursors"
+    ),
+}
+for mode in ("Light", "Dark"):
+    theme = f"desktop.appearance{mode}ChromeTheme"
+    portable[theme] = "accent contrast ink opaqueWindows surface"
+    portable[theme + ".semanticColors"] = "diffAdded diffRemoved skill"
+
+
+def parse(path, data):
+    try:
+        return tomlkit.parse(data)
+    except (tomlkit.exceptions.TOMLKitError, UnicodeError) as error:
+        sys.exit(f"Error: invalid TOML in {path}: {error}")
+
+
+def merge(target, updates):
+    for key, value in updates.items():
+        current = target.get(key)
+        if current is None:
+            target[key] = value
+        elif isinstance(current, dict):
+            # Preserve structured local policies when the source has a simple setting.
+            if isinstance(value, dict):
+                merge(current, value)
+        elif not isinstance(value, dict) and current != value:
+            target[key] = value
+
+
+source, dest = (Path(arg).resolve() for arg in sys.argv[1:])
+original = dest.read_bytes() if dest.exists() else None
+settings = parse(source, source.read_bytes()).unwrap()
+document = parse(dest, original or b"")
+
+# Translate built-in profiles only. Custom profiles can contain local paths and network rules.
+profiles = {
+    "read-only": ":read-only",
+    "workspace-write": ":workspace",
+    "danger-full-access": ":danger-full-access",
+}
+profile = profiles.get(settings.get("sandbox_mode"), settings.get("default_permissions"))
+updates = {}
+if profile in profiles.values():
+    # A legacy sandbox_mode takes precedence when present.
+    if "sandbox_mode" in document:
+        updates["sandbox_mode"] = next(mode for mode, name in profiles.items() if name == profile)
+    if "sandbox_mode" not in document or "default_permissions" in document:
+        updates["default_permissions"] = profile
+
+# Codex rejects files containing both spellings of the thread limit.
+agents = settings.get("agents", {})
+if "max_threads" in agents:
+    agents.setdefault(thread_limit, agents["max_threads"])
+
+for section, names in portable.items():
+    path = section.split(".") if section else []
+    values = settings
+    for part in path:
+        values = values.get(part, {}) if isinstance(values, dict) else {}
+    if not isinstance(values, dict):
+        continue
+    for name in names.split():
+        if name not in values:
+            continue
+        value = values[name]
+        string_list = isinstance(value, list) and all(isinstance(item, str) for item in value)
+        if not isinstance(value, (str, int, float)) and not string_list:
+            continue
+        table = updates
+        for part in path:
+            table = table.setdefault(part, {})
+        table[name] = value
+
+if thread_limit in updates.get("agents", {}) and "max_threads" in document.get("agents", {}):
+    updates["agents"]["max_threads"] = updates["agents"].pop(thread_limit)
+
+# Check the rendered TOML against a plain dictionary merge before touching the destination.
+expected = document.unwrap()
+merge(expected, updates)
+if expected == document.unwrap():
+    print(f"Codex settings already up to date in {dest}.")
+    sys.exit(0)
+
+merge(document, updates)
+output = tomlkit.dumps(document).encode()
+if tomlkit.parse(output).unwrap() != expected:
+    sys.exit(f"Error: cannot safely merge Codex settings into {dest}.")
+
+dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=dest.parent) as staging:
+    tmp = Path(staging) / "config.toml"
+    tmp.write_bytes(output)
+    tmp.chmod(stat.S_IMODE(dest.stat().st_mode) if original is not None else 0o600)
+    if (dest.read_bytes() if dest.exists() else None) != original:
+        sys.exit(f"Error: {dest} changed during the merge. Retry the sync.")
+    os.replace(tmp, dest)
+access = " (Full Access)" if profile == ":danger-full-access" else ""
+print(f"Merged portable Codex settings{access} into {dest}.")
+PY
+}
 
 _zed_ext_sync() {
     python3 - "$@" <<'PY'
@@ -649,7 +788,11 @@ for cli in "${target_clis[@]}"; do
         cursor) app_name="Cursor" ;;
         zed) app_name="Zed" ;;
     esac
-    if [[ "${cli}" == "fresh" ]]; then
+    if [[ "${cli}" == "codex" ]]; then
+        repo_user_dir="${script_dir}/codex"
+        live_user_dir="${CODEX_HOME:-${HOME}/.codex}"
+        config_files=(config.toml)
+    elif [[ "${cli}" == "fresh" ]]; then
         # Keep Fresh outside home-symlink so its config stays as regular files.
         repo_user_dir="${script_dir}/fresh"
         live_user_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/fresh"
@@ -695,6 +838,11 @@ for cli in "${target_clis[@]}"; do
                     continue
                 fi
                 echo "Warning: ${source_file} not found, skipping." >&2
+                continue
+            fi
+
+            if [[ "${cli}" == "codex" ]]; then
+                _merge_codex_settings "${source_file}" "${destination_file}"
                 continue
             fi
 
@@ -762,8 +910,8 @@ for cli in "${target_clis[@]}"; do
         done
     fi
 
-    # Fresh configuration is file-based; it has no extension list to sync.
-    if [[ "${cli}" == "fresh" ]]; then
+    # Fresh and Codex have no extension list to sync.
+    if [[ "${cli}" == "fresh" || "${cli}" == "codex" ]]; then
         continue
     fi
     ext_file="${repo_user_dir}/extensions.txt"
