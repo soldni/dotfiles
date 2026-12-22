@@ -46,11 +46,11 @@ fi
 
 bash ${SCRIPT_DIR}/home-symlink.sh
 
-# setup GitHub Copilot CLI
-has_copilot=$(which copilot 2>/dev/null || true)
-if [ -n "${has_copilot}" ]; then
-    bash "${SCRIPT_DIR}/ide_extensions.sh" restore copilot
-fi
+# Restore portable agent preferences even before the CLIs are installed.
+for agent in codex claude copilot pi; do
+    bash "${SCRIPT_DIR}/ide_extensions.sh" restore "${agent}"
+done
+unset agent
 
 
 # setup fresh editor

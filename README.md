@@ -120,22 +120,24 @@ Agent snapshots contain preferences worth sharing between personal and work mach
 
 Keep these snapshots outside `home-symlink/`. Backup and restore preserve destination-only settings and nested siblings. Missing source files and absent source keys leave existing values unchanged. The filters do not remove excluded fields already present in a destination, so review snapshots before committing them.
 
+`bootstrap.sh` restores all four agent snapshots after linking dotfiles, even when the agent CLIs are not installed yet. It uses the same configuration-directory overrides and merge rules as explicit restores. The work overlay's bootstrap invokes this base bootstrap before installing work-specific tools and plugins.
+
 ### Codex
 
 Backup reads `${CODEX_HOME:-$HOME/.codex}/config.toml` and merges portable settings into [`codex/config.toml`](codex/config.toml). Restore merges in the other direction. Both commands update only selected keys present in the source. They preserve destination-only settings, comments, and nested siblings. A missing source is skipped. Invalid TOML stops the merge before any write.
 
 The snapshot includes reasoning preferences, agent limits, memory preferences, selected interface settings, approval preferences, and the built-in permission profile. Model selection and custom permission definitions stay local. Memory preferences include `[features] memories = true`, `[memories] generate_memories = true`, and `[memories] use_memories = true`.
 
-**The current snapshot selects Full Access.** Both `restore codex` and the unfiltered `restore` apply it. Commands can run outside the workspace without triggering automatic review.
+**The current snapshot selects Full Access.** `bootstrap.sh`, `restore codex`, and the unfiltered `restore` apply it. Commands can run outside the workspace without triggering automatic review.
 
-The merge uses Python with `tomlkit`. If the module is missing, `uv` fetches it into an isolated environment on first use. The macOS setup installs `uv`.
+The merge uses Python with `tomlkit`. If the module is missing, `uv` fetches it into an isolated environment on first use. Without either option, the merge fails with a dependency error. The macOS setup installs `uv`.
 
 ### Claude Code, Copilot, and Pi
 
 These targets use Python 3's standard library. JSON must be a valid object. Invalid source or destination JSON stops the merge before writing. Updates use atomic replacement and preserve existing file permissions. A repeated merge with no preference changes leaves the file untouched.
 
 - Claude Code supports built-in themes, global thinking and effort preferences, selected display settings, the default permission mode, and the dangerous-mode prompt preference. Per-model `modelSettings`, permission allow/deny rules, and `~/.claude.json` remain local.
-- Copilot supports color, theme, experimental-feature and logging preferences, reasoning effort, default operating and permission modes, and startup tips. `config.json` contains account and trust state and is never copied. `bootstrap.sh` restores the shared Copilot snapshot when the CLI is installed.
+- Copilot supports color, theme, experimental-feature and logging preferences, reasoning effort, default operating and permission modes, and startup tips. `config.json` contains account and trust state and is never copied.
 - Pi supports built-in themes, global thinking level, steering and follow-up behavior, selected interface and compaction preferences, and telemetry preferences. Provider/model selection, per-model thinking levels, package installations, token budgets, terminal capability overrides, and authentication files remain local.
 
 **Restoring agent preferences can change permission behavior.** The Claude snapshot suppresses the dangerous-mode confirmation prompt. The Copilot snapshot selects autopilot with assisted permissions. Review the saved values before restoring. No agent restore is run during backup.

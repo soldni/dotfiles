@@ -1,0 +1,10 @@
+{
+  "colorMode": "default",
+  "theme": "default",
+  "experimental": true,
+  "logLevel": "default",
+  "reasoningEffort": "xhigh",
+  "defaultMode": "autopilot",
+  "defaultPermissionMode": "assisted",
+  "showTipsOnStartup": true
+}

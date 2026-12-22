@@ -49,8 +49,8 @@ _merge_codex_settings() {
     elif command -v uv &>/dev/null; then
         runner=(uv run --no-project --with tomlkit python)
     else
-        echo "Warning: install uv or Python 3 with tomlkit to sync Codex settings, skipping." >&2
-        return 0
+        echo "Install uv or Python 3 with tomlkit to sync Codex settings." >&2
+        return 1
     fi
 
     "${runner[@]}" - "$@" <<'PY'

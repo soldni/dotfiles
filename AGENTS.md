@@ -21,8 +21,10 @@ Run `./bootstrap.sh`:
 1. Creates `~/.prelocalrc` and `~/.postlocalrc` if missing.
 2. Ensures `~/.ssh` exists.
 3. Runs `home-symlink.sh` to mirror `home-symlink/` into `$HOME` as symlinks.
-4. Downloads and installs `tsv-utils` into `~/.local/bin`.
-5. Warns if `bc` is missing (tmux usage).
+4. Restores portable Codex, Claude Code, Copilot, and Pi preferences, including when their CLIs are not installed yet. This applies the saved permission defaults and Codex memory flags.
+5. Installs Fresh when needed and restores Fresh and Zed configuration.
+6. Downloads and installs `tsv-utils` into `~/.local/bin`.
+7. Warns if `bc` is missing (tmux usage).
 
 ### 2) macOS full provisioning
 
