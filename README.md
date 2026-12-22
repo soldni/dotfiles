@@ -68,13 +68,13 @@ You should see Git invoke `ssh -F /dev/null -i ~/.ssh/personal -o IdentitiesOnly
 
 The script derives the app name from the preference domain, quits it before export/import, and relaunches afterward. Sensitive keys (license, email, etc.) are stripped automatically during backup.
 
-## IDE backup and restore
+## Editor and agent backup and restore
 
 ```bash
-# Back up VS Code, Cursor, Fresh, Zed, and portable Codex settings
+# Back up editors and portable Codex, Claude Code, Copilot, and Pi settings
 ./ide_extensions.sh backup
 
-# Limit backup or restore to one target (code, cursor, fresh, zed, or codex)
+# Select code, cursor, fresh, zed, codex, claude, copilot, or pi
 ./ide_extensions.sh backup code
 ./ide_extensions.sh restore code
 
@@ -89,6 +89,14 @@ The script derives the app name from the preference domain, quits it before expo
 # Merge Codex preferences between this checkout and the current machine
 ./ide_extensions.sh backup codex
 ./ide_extensions.sh restore codex
+
+# Merge other agent preferences
+./ide_extensions.sh backup claude
+./ide_extensions.sh restore claude
+./ide_extensions.sh backup copilot
+./ide_extensions.sh restore copilot
+./ide_extensions.sh backup pi
+./ide_extensions.sh restore pi
 ```
 
 VS Code and Cursor backups use `extensions.txt`, `settings.json`, and `keybindings.json` under `home-symlink/Library/Application Support/{Code,Cursor}/User/`. The script copies settings and shortcuts from the default user directories on macOS or Linux (respecting `XDG_CONFIG_HOME` on Linux), even if the editor CLI is missing. Missing files are skipped, preserving existing backups.
@@ -99,14 +107,37 @@ Fresh backups live in `fresh/`, outside the symlink tree. Backup and restore cop
 
 Zed backups use `extensions.txt`, `settings.json`, `keymap.json`, and `tasks.json` (when present) under `home-symlink/.config/zed/`. The script syncs config to or from `${XDG_CONFIG_HOME:-$HOME/.config}/zed/` on macOS and Linux. `settings.json` is merged (not symlinked/copied wholesale) so per-machine keys are preserved on the destination: `ssh_connections`, `agent_servers`, `edit_predictions.provider`, `agent.inline_assistant_model`, and `agent.default_model`. Zed has no extension-management CLI, so backup builds `extensions.txt` from Zed's installed-extensions index (when available) and from `auto_install_extensions` in `settings.json`, and merges any installed-but-not-declared extensions back into `auto_install_extensions`. Restore updates `auto_install_extensions` in `settings.json` from `extensions.txt`; Zed installs missing extensions automatically on next launch.
 
+### Portable agent preferences
+
+Agent snapshots contain preferences worth sharing between personal and work machines. Model and provider choices, per-model tuning, credentials, environment variables, MCP servers, plugins, hooks, commands, paths, project trust, and session or memory contents stay local. Only explicitly allowlisted fields are merged in either direction. Review differences between machines before changing a shared default.
+
+| Target | Live file | Snapshot |
+| --- | --- | --- |
+| `codex` | `${CODEX_HOME:-$HOME/.codex}/config.toml` | `codex/config.toml` |
+| `claude` | `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` | `claude/settings.json` |
+| `copilot` | `${COPILOT_HOME:-$HOME/.copilot}/settings.json` | `copilot/settings.json` |
+| `pi` | `${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json` | `pi/settings.json` |
+
+Keep these snapshots outside `home-symlink/`. Backup and restore preserve destination-only settings and nested siblings. Missing source files and absent source keys leave existing values unchanged. The filters do not remove excluded fields already present in a destination, so review snapshots before committing them.
+
 ### Codex
 
 Backup reads `${CODEX_HOME:-$HOME/.codex}/config.toml` and merges portable settings into [`codex/config.toml`](codex/config.toml). Restore merges in the other direction. Both commands update only selected keys present in the source. They preserve destination-only settings, comments, and nested siblings. A missing source is skipped. Invalid TOML stops the merge before any write.
 
-The snapshot includes model and reasoning preferences, agent limits, memory preferences, selected interface settings, approval preferences, and the built-in permission profile. Project trust, custom permission definitions, MCP servers, plugin installations, paths, credentials, and memory contents stay local.
+The snapshot includes reasoning preferences, agent limits, memory preferences, selected interface settings, approval preferences, and the built-in permission profile. Model selection and custom permission definitions stay local. Memory preferences include `[features] memories = true`, `[memories] generate_memories = true`, and `[memories] use_memories = true`.
 
 **The current snapshot selects Full Access.** Both `restore codex` and the unfiltered `restore` apply it. Commands can run outside the workspace without triggering automatic review.
 
 The merge uses Python with `tomlkit`. If the module is missing, `uv` fetches it into an isolated environment on first use. The macOS setup installs `uv`.
+
+### Claude Code, Copilot, and Pi
+
+These targets use Python 3's standard library. JSON must be a valid object. Invalid source or destination JSON stops the merge before writing. Updates use atomic replacement and preserve existing file permissions. A repeated merge with no preference changes leaves the file untouched.
+
+- Claude Code supports built-in themes, global thinking and effort preferences, selected display settings, the default permission mode, and the dangerous-mode prompt preference. Per-model `modelSettings`, permission allow/deny rules, and `~/.claude.json` remain local.
+- Copilot supports color, theme, experimental-feature and logging preferences, reasoning effort, default operating and permission modes, and startup tips. `config.json` contains account and trust state and is never copied. `bootstrap.sh` restores the shared Copilot snapshot when the CLI is installed.
+- Pi supports built-in themes, global thinking level, steering and follow-up behavior, selected interface and compaction preferences, and telemetry preferences. Provider/model selection, per-model thinking levels, package installations, token budgets, terminal capability overrides, and authentication files remain local.
+
+**Restoring agent preferences can change permission behavior.** The Claude snapshot suppresses the dangerous-mode confirmation prompt. The Copilot snapshot selects autopilot with assisted permissions. Review the saved values before restoring. No agent restore is run during backup.
 
 See `AGENTS.md` for full details.

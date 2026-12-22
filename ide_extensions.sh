@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 
-# Back up or restore VS Code, Cursor, Fresh, Zed, and Codex configuration.
+# Back up or restore editor configuration and portable agent preferences.
 
 set -euo pipefail
 
 script_dir="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 usage() {
-    echo "Usage: $0 {backup|restore} [code|cursor|fresh|zed|codex]" >&2
+    echo "Usage: $0 {backup|restore} [code|cursor|fresh|zed|codex|claude|copilot|pi]" >&2
     echo "VS Code/Cursor: extensions.txt, settings.json, and keybindings.json." >&2
     echo "Fresh: config.json, tsconfig.json, and optional init.ts." >&2
     echo "Zed: extensions.txt, settings.json, keymap.json, and optional tasks.json." >&2
     echo "Codex: merge portable config.toml settings, including the sandbox mode." >&2
+    echo "Claude/Copilot/Pi merge portable settings.json preferences." >&2
     exit 1
 }
 
@@ -22,7 +23,7 @@ command="$1"
 
 filter_cli="${2:-}"
 case "${filter_cli}" in
-    ""|code|cursor|fresh|zed|codex) ;;
+    ""|code|cursor|fresh|zed|codex|claude|copilot|pi) ;;
     *) usage ;;
 esac
 
@@ -36,7 +37,7 @@ case "${OSTYPE}" in
         ;;
 esac
 
-target_clis=(code cursor fresh zed codex)
+target_clis=(code cursor fresh zed codex claude copilot pi)
 if [[ -n "${filter_cli}" ]]; then
     target_clis=("${filter_cli}")
 fi
@@ -65,7 +66,7 @@ import tomlkit
 thread_limit = "max_concurrent_threads_per_session"
 portable = {
     "": (
-        "model model_reasoning_effort plan_mode_reasoning_effort model_reasoning_summary model_verbosity "
+        "model_reasoning_effort plan_mode_reasoning_effort model_reasoning_summary model_verbosity "
         "service_tier web_search approval_policy approvals_reviewer"
     ),
     "agents": f"enabled {thread_limit} max_depth interrupt_message",
@@ -77,7 +78,7 @@ portable = {
     ),
     "desktop": (
         "conversationDetailMode preventSleepWhileRunning ambient-suggestions-enabled "
-        "show-context-window-usage enabled-reasoning-efforts usePointerCursors"
+        "show-context-window-usage enabled-reasoning-efforts usePointerCursors followUpQueueMode"
     ),
 }
 for mode in ("Light", "Dark"):
@@ -175,6 +176,138 @@ with tempfile.TemporaryDirectory(dir=dest.parent) as staging:
     os.replace(tmp, dest)
 access = " (Full Access)" if profile == ":danger-full-access" else ""
 print(f"Merged portable Codex settings{access} into {dest}.")
+PY
+}
+
+_merge_agent_settings() {
+    if ! command -v python3 &>/dev/null; then
+        echo "Python 3 is required to merge agent preferences." >&2
+        return 1
+    fi
+
+    python3 - "$@" <<'PY'
+import copy
+import json
+import os
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+# Share user preferences across personal and work machines. Keep model/provider
+# choices, per-model tuning, plugins, commands, credentials, and paths local.
+# Select individual leaves in both directions, never entire source objects.
+portable = {
+    "claude": {
+        "": (
+            "theme effortLevel alwaysThinkingEnabled showTurnDuration spinnerTipsEnabled "
+            "terminalProgressBarEnabled reducedMotion skipDangerousModePermissionPrompt"
+        ),
+        "permissions": "defaultMode",
+    },
+    "copilot": {
+        "": (
+            "colorMode theme experimental logLevel reasoningEffort defaultMode "
+            "defaultPermissionMode showTipsOnStartup"
+        ),
+    },
+    "pi": {
+        "": (
+            "theme defaultThinkingLevel steeringMode followUpMode hideThinkingBlock quietStartup "
+            "collapseChangelog enableAnalytics enableInstallTelemetry enableSkillCommands "
+            "doubleEscapeAction treeFilterMode editorPaddingX outputPad autocompleteMaxVisible "
+            "tuiMode fullscreenExitOutput fullscreenScrollbar fullscreenCopyOnSelect"
+        ),
+        "compaction": "enabled",
+        "branchSummary": "skipPrompt",
+        "terminal": "showImages clearOnShrink showTerminalProgress",
+        "images": "autoResize blockImages",
+        "markdown": "mermaid",
+        "notices": "cacheMisses cacheWarming compactionCosts reasoningDrops",
+    },
+}
+# Named custom themes may depend on local files or plugins.
+builtin_themes = {
+    "claude": {"auto", "dark", "light", "dark-ansi", "light-ansi", "dark-daltonized", "light-daltonized"},
+    "copilot": {"default", "auto", "system", "dark", "light"},
+    "pi": {"dark", "light"},
+}
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate object key")
+        result[key] = value
+    return result
+
+
+def invalid_constant(value):
+    raise ValueError("non-finite JSON number")
+
+
+def parse(path, data):
+    try:
+        result = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_object,
+                            parse_constant=invalid_constant)
+        if not isinstance(result, dict):
+            raise ValueError("expected a JSON object")
+        return result
+    except (ValueError, UnicodeError):
+        sys.exit(f"Invalid JSON object in {path}. No settings were written.")
+
+
+def merge(target, updates):
+    for key, value in updates.items():
+        if key not in target:
+            target[key] = value
+        elif isinstance(target[key], dict):
+            if isinstance(value, dict):
+                merge(target[key], value)
+        elif not isinstance(value, dict):
+            target[key] = value
+
+
+tool = sys.argv[1]
+source, dest = (Path(arg).resolve() for arg in sys.argv[2:])
+settings = parse(source, source.read_bytes())
+original = dest.read_bytes() if dest.exists() else None
+document = parse(dest, original if original is not None else b"{}")
+updates = {}
+for section, names in portable[tool].items():
+    values = settings.get(section, {}) if section else settings
+    if not isinstance(values, dict):
+        continue
+    for name in names.split():
+        value = values.get(name)
+        if type(value) not in (str, bool, int, float):
+            continue
+        if name == "theme":
+            if value not in builtin_themes[tool]:
+                continue
+            existing = document.get(name)
+            if existing is not None and (not isinstance(existing, str) or existing not in builtin_themes[tool]):
+                continue
+        target = updates.setdefault(section, {}) if section else updates
+        target[name] = value
+
+expected = copy.deepcopy(document)
+merge(expected, updates)
+if expected == document:
+    print(f"{tool} preferences already up to date in {dest}.")
+    sys.exit(0)
+
+output = (json.dumps(expected, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=dest.parent) as staging:
+    tmp = Path(staging) / "settings.json"
+    tmp.write_bytes(output)
+    tmp.chmod(stat.S_IMODE(dest.stat().st_mode) if original is not None else 0o600)
+    if (dest.read_bytes() if dest.exists() else None) != original:
+        sys.exit(f"{dest} changed during the merge. Retry the sync.")
+    os.replace(tmp, dest)
+print(f"Merged portable {tool} preferences into {dest}.")
 PY
 }
 
@@ -792,6 +925,14 @@ for cli in "${target_clis[@]}"; do
         repo_user_dir="${script_dir}/codex"
         live_user_dir="${CODEX_HOME:-${HOME}/.codex}"
         config_files=(config.toml)
+    elif [[ "${cli}" == "claude" || "${cli}" == "copilot" || "${cli}" == "pi" ]]; then
+        repo_user_dir="${script_dir}/${cli}"
+        case "${cli}" in
+            claude) live_user_dir="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}" ;;
+            copilot) live_user_dir="${COPILOT_HOME:-${HOME}/.copilot}" ;;
+            pi) live_user_dir="${PI_CODING_AGENT_DIR:-${HOME}/.pi/agent}" ;;
+        esac
+        config_files=(settings.json)
     elif [[ "${cli}" == "fresh" ]]; then
         # Keep Fresh outside home-symlink so its config stays as regular files.
         repo_user_dir="${script_dir}/fresh"
@@ -843,6 +984,10 @@ for cli in "${target_clis[@]}"; do
 
             if [[ "${cli}" == "codex" ]]; then
                 _merge_codex_settings "${source_file}" "${destination_file}"
+                continue
+            fi
+            if [[ "${cli}" == "claude" || "${cli}" == "copilot" || "${cli}" == "pi" ]]; then
+                _merge_agent_settings "${cli}" "${source_file}" "${destination_file}"
                 continue
             fi
 
@@ -910,8 +1055,8 @@ for cli in "${target_clis[@]}"; do
         done
     fi
 
-    # Fresh and Codex have no extension list to sync.
-    if [[ "${cli}" == "fresh" || "${cli}" == "codex" ]]; then
+    # Agent plugins are machine-local. Fresh has no extension list to sync.
+    if [[ "${cli}" == "fresh" || "${cli}" == "codex" || "${cli}" == "claude" || "${cli}" == "copilot" || "${cli}" == "pi" ]]; then
         continue
     fi
     ext_file="${repo_user_dir}/extensions.txt"

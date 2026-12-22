@@ -68,8 +68,8 @@ Do not run either script unless the user explicitly asks for machine changes.
 - `macos_no_animations.sh`: optional animation-reduction defaults.
 - `macos_shortcuts.sh`: custom keyboard shortcuts.
 - `bootstrap.sh`: lightweight setup + symlink bootstrap.
-- `ide_extensions.sh`: backup and restore for VS Code, Cursor, Fresh, Zed, and Codex.
-- `codex/config.toml`: portable Codex preferences. Keep this snapshot outside `home-symlink/` so each machine can retain its own settings.
+- `ide_extensions.sh` handles backup and restore for VS Code, Cursor, Fresh, Zed, Codex, Claude Code, Copilot, and Pi.
+- `codex/config.toml`, `claude/settings.json`, `copilot/settings.json`, and `pi/settings.json` hold portable agent preferences outside `home-symlink/`.
 - `fresh/`: Fresh config snapshots, copied to/from `~/.config/fresh` (or `$XDG_CONFIG_HOME/fresh`) by `ide_extensions.sh`; keep these outside `home-symlink/`.
 - `cursor/`: Cursor settings/keybindings/extensions snapshot.
 - `sublime-text/`: Sublime `Installed Packages` and `Packages/User`.
@@ -78,6 +78,19 @@ Do not run either script unless the user explicitly asks for machine changes.
 - `rcmd/settings.json`: app switcher config.
 - `Alfred.alfredpreferences/`: exported Alfred settings/workflows/snippets.
 - `templates/pyproject.toml`: reusable Python project template.
+
+## Shared agent settings policy
+
+Agent snapshots should preserve preferences useful on both personal and work machines. Keep settings that are expected to vary by machine, account, provider, or project local.
+
+- Include portable interaction and display preferences, global reasoning effort, memory enablement, and deliberately shared default permission modes.
+- Exclude model/provider selection, per-model tuning, account data, credentials, environment variables, MCP connections, plugins and marketplaces, hooks, commands, filesystem paths, project trust and permission rules, terminal capability overrides, and generated state. Never back up entire agent directories.
+- Use the same explicit field allowlist for backup and restore. Select individual nested fields and preserve unrelated destination fields. A new setting needs a portability review before joining an allowlist.
+- Keep snapshots as regular files outside `home-symlink/`. Respect `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, and `PI_CODING_AGENT_DIR` when locating live settings.
+- When machines disagree, retain an established shared default or leave the field out of the snapshot if it should vary locally. Do not blindly replace a snapshot with another machine's configuration.
+- Preserve Codex memory enablement through `[features] memories`, `[memories] generate_memories`, and `[memories] use_memories`. Memory contents, conversations, histories, and databases stay local.
+- Keep `~/.claude.json` and Copilot `config.json` local. The supported JSON preference file for Claude Code, Copilot, and Pi is `settings.json`.
+- Backups must never restore settings or invoke an agent CLI. Validate restores in temporary homes or tool-specific configuration directories, checking that credentials, plugins, models, paths, and nested siblings survive. Test missing files, invalid input, and repeated runs.
 
 ## App preference plist management
 
@@ -289,6 +302,9 @@ Notes:
 - Codex configuration:
   - Use `./ide_extensions.sh backup codex` and `./ide_extensions.sh restore codex`. Both directions merge the same allowlisted keys. Keep project trust, credentials, custom permission definitions, and tool paths local.
   - The snapshot includes Full Access. Test restores with a temporary `CODEX_HOME` and verify that unrelated settings survive.
+- For Claude Code, Copilot, and Pi configuration
+  - Use `./ide_extensions.sh backup <target>` and `./ide_extensions.sh restore <target>` with `claude`, `copilot`, or `pi`. Follow the shared agent settings policy above.
+  - Test with temporary `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, and `PI_CODING_AGENT_DIR` directories. Restores can change default permission behavior. Keep work-only integrations in a work overlay.
 - Zed configuration:
   - use `./ide_extensions.sh backup zed` and `./ide_extensions.sh restore zed`; settings.json is merged (not symlinked) so per-machine keys (`ssh_connections`, `agent_servers`, `edit_predictions.provider`, `agent.inline_assistant_model`, `agent.default_model`) are preserved on the destination. Backup also syncs installed extensions into `extensions.txt` and `auto_install_extensions`.
 - App preference changes (Moom, etc.):

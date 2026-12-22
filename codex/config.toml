@@ -21,6 +21,7 @@ ambient-suggestions-enabled = false
 show-context-window-usage = true
 enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "ultra", "max"]
 usePointerCursors = false
+followUpQueueMode = "steer"
 
 [desktop.appearanceDarkChromeTheme]
 accent = "#339cff"
